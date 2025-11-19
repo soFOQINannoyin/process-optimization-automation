@@ -1,53 +1,119 @@
 """
 Process Optimization & Automation System
 ----------------------------------------
-Simulates workflow mapping, categorization, and bottleneck detection.
-Represents realistic operations-style analysis for People/Business Ops.
+This project simulates operational workflow optimization by:
+- Mapping workflows
+- Classifying request categories
+- Detecting bottlenecks
+- Identifying automation opportunities
+- Providing a summarized optimization report
+
+This resembles real operations work done in People Ops, Talent Ops,
+and Business Operations roles in global companies like Revolut.
 """
 
+import pandas as pd
 from collections import Counter
 
-# ---- SAMPLE WORKFLOW DATA ----
-requests = [
-    {"id": 1, "text": "I need to reset my password", "time": 12},
-    {"id": 2, "text": "Issue with course registration", "time": 45},
-    {"id": 3, "text": "Requesting fee receipt", "time": 8},
-    {"id": 4, "text": "Laptop access not working", "time": 30},
-]
+# ------------------------
+# LOAD SAMPLE DATA
+# ------------------------
+def load_data(path="../data/sample_requests.csv"):
+    df = pd.read_csv(path)
+    return df
 
 
-# ---- RULE-BASED CLASSIFIER (LLM-ready structure) ----
+# ------------------------
+# RULE-BASED REQUEST CLASSIFIER
+# ------------------------
 def classify_request(text: str) -> str:
+    """Categorize requests into operation-relevant buckets."""
+
     text = text.lower()
 
-    if "password" in text or "login" in text:
+    if any(keyword in text for keyword in ["password", "login", "account access"]):
         return "Account Issues"
-    if "course" in text or "registration" in text:
-        return "Academic Support"
-    if "fee" in text or "payment" in text or "receipt" in text:
+
+    if any(keyword in text for keyword in ["benefits", "leave", "policy", "PTO"]):
+        return "HR Policies"
+
+    if any(keyword in text for keyword in ["salary", "reimbursement", "payment", "payroll"]):
         return "Finance"
+
+    if any(keyword in text for keyword in ["laptop", "vpn", "wifi", "device"]):
+        return "IT Support"
+
     return "General Inquiry"
 
 
-# ---- APPLY CATEGORIZATION ----
-for r in requests:
-    r["category"] = classify_request(r["text"])
+# ------------------------
+# BOTTLENECK ANALYSIS
+# ------------------------
+def detect_bottlenecks(df):
+    avg_time = df["Processing_Time"].mean()
+    slow_requests = df[df["Processing_Time"] > avg_time]
+    return avg_time, slow_requests
 
 
-# ---- BOTTLENECK ANALYSIS ----
-processing_times = [r["time"] for r in requests]
-avg_time = sum(processing_times) / len(processing_times)
-category_counts = Counter([r["category"] for r in requests])
+# ------------------------
+# AUTOMATION OPPORTUNITY DETECTOR
+# ------------------------
+def detect_automation_opportunities(df):
+    """
+    Determines which categories are most suitable for workflow automation.
+    Criteria:
+      - High volume
+      - Low complexity (short processing time)
+    """
+
+    volume = df["Category"].value_counts()
+    complexity = df.groupby("Category")["Processing_Time"].mean()
+
+    scores = {}
+
+    for category in volume.index:
+        # High volume = good for automation (so we multiply by 1)
+        # High complexity = bad (so we divide)
+        scores[category] = round(volume[category] / complexity[category], 2)
+
+    return scores
 
 
-def main():
-    print("=== PROCESS OPTIMIZATION REPORT ===")
-    print("Average Processing Time:", avg_time)
-    print("Category Breakdown:", category_counts)
-    print("\nDetailed Records:")
-    for r in requests:
-        print(r)
+# ------------------------
+# MAIN PIPELINE
+# ------------------------
+def generate_report(path="../data/sample_requests.csv"):
+
+    df = load_data(path)
+
+    # Classify requests
+    df["Category"] = df["Request"].apply(classify_request)
+
+    # Identify bottlenecks
+    avg_time, slow_requests = detect_bottlenecks(df)
+
+    # Identify automation opportunities
+    automation_scores = detect_automation_opportunities(df)
+
+    # -------- REPORT OUT --------
+    print("\n=========== PROCESS OPTIMIZATION REPORT ===========\n")
+    print("Total Requests:", len(df))
+    print("Average Processing Time:", round(avg_time, 2), "seconds\n")
+
+    print("Category Distribution:")
+    print(df["Category"].value_counts(), "\n")
+
+    print("Potential Bottlenecks (requests slower than average):")
+    print(slow_requests[["Request", "Processing_Time"]], "\n")
+
+    print("Automation Opportunity Scores (higher = better):")
+    for k, v in automation_scores.items():
+        print(f"  {k:20} -> {v}")
+
+    print("\n===================================================\n")
+
+    return df, automation_scores
 
 
 if __name__ == "__main__":
-    main()
+    generate_report()
